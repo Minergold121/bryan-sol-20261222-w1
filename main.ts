@@ -153,7 +153,12 @@ function ordersToward(
     const want = (target.get(symbol) ?? 0) * equity - (weights.get(symbol) ?? 0) * equity;
     if (want <= minTrade) continue;
     const room = Number(state.weightRoom(symbol)) * 0.98;
-    const spend = Math.min(want, cashLeft, room);
+    let spend = Math.min(want, cashLeft, room);
+    // Pool-impact guard: shrink a buy whose modelled price impact against
+    // the latest close depth would exceed ~150 bps, instead of paying a
+    // thin pool for size the strategy does not need this bar.
+    const impact = state.impactBps(symbol, BigInt(Math.max(0, Math.floor(spend))));
+    if (impact !== null && impact > 150n) spend = (spend * 150) / Number(impact);
     if (spend <= minTrade) {
       deferred = target;
       continue;
